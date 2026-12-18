@@ -24,3 +24,28 @@ func GetEnabledVar(name string) (bool, error) {
 
 	return enabled, nil
 }
+
+// LoadIndexedTokens loads tokens from <prefix>_1, <prefix>_2, ... with fallback to <prefix>.
+func LoadIndexedTokens(prefix string) ([]string, error) {
+	var tokens []string
+
+	for i := 1; ; i++ {
+		token := strings.TrimSpace(os.Getenv(fmt.Sprintf("%s_%d", prefix, i)))
+		if token == "" {
+			break
+		}
+		tokens = append(tokens, token)
+	}
+
+	if len(tokens) == 0 {
+		if token := strings.TrimSpace(os.Getenv(prefix)); token != "" {
+			tokens = append(tokens, token)
+		}
+	}
+
+	if len(tokens) == 0 {
+		return nil, fmt.Errorf("at least one %s is required", prefix)
+	}
+
+	return tokens, nil
+}
