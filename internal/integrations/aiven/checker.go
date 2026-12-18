@@ -1,52 +1,81 @@
 package aiven
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/sebx771/monitor-bot/internal/logger"
 )
 
+type ProjectServices struct {
+	Project  string
+	Services []Service
+}
+
 type AivenChecker struct {
-	client  *Client
-	project string
-	log     *logger.Logger
+	client *Client
+	log    *logger.Logger
 }
 
-func NewChecker(client *Client, project string) *AivenChecker {
+func NewChecker(client *Client, log *logger.Logger) *AivenChecker {
+	if log == nil {
+		log = logger.NewLogger("AIVEN")
+	}
+
 	return &AivenChecker{
-		client:  client,
-		project: project,
-		log:     logger.NewLogger("AIVEN"),
+		client: client,
+		log:    log,
 	}
 }
 
-// Check reviews the project's services and starts the ones that are off.
-// An error in one service does not stop checking the rest.
-func (c *AivenChecker) Check() ([]Service, error) {
-	services, err := c.client.GetServices(c.project)
+// Check discovers all projects for the token, reviews each project's services,
+// and starts the ones that are off. Errors in one project or service do not stop checking the rest.
+func (c *AivenChecker) Check() ([]ProjectServices, error) {
+	projects, err := c.client.ListProjects()
 	if err != nil {
-		return nil, fmt.Errorf("error getting Aiven services (project %s): %w", c.project, err)
+		return nil, fmt.Errorf("error listing Aiven projects: %w", err)
 	}
 
-	for _, service := range services {
-		c.log.Info("service checked", "project", c.project, "service", service.Name, "state", service.State)
+	var results []ProjectServices
+	var errs []error
 
-		if service.State != "POWEROFF" {
-			continue
-		}
-
-		c.log.Info("starting service", "project", c.project, "service", service.Name)
-
-		if err := c.client.StartService(c.project, service); err != nil {
+	for _, project := range projects {
+		services, err := c.client.GetServices(project.Name)
+		if err != nil {
 			c.log.Error(
-				"error starting service",
-				"project", c.project,
-				"service", service.Name,
+				"error getting Aiven services",
+				"project", project.Name,
 				"error", err,
 			)
+			errs = append(errs, fmt.Errorf("project %s: %w", project.Name, err))
 			continue
 		}
+
+		for _, service := range services {
+			c.log.Info("service checked", "project", project.Name, "service", service.Name, "state", service.State)
+
+			if service.State != "POWEROFF" {
+				continue
+			}
+
+			c.log.Info("starting service", "project", project.Name, "service", service.Name)
+
+			if err := c.client.StartService(project.Name, service); err != nil {
+				c.log.Error(
+					"error starting service",
+					"project", project.Name,
+					"service", service.Name,
+					"error", err,
+				)
+				continue
+			}
+		}
+
+		results = append(results, ProjectServices{
+			Project:  project.Name,
+			Services: services,
+		})
 	}
 
-	return services, nil
+	return results, errors.Join(errs...)
 }

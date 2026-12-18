@@ -14,6 +14,14 @@ type Client struct {
 	httpClient *http.Client
 }
 
+type Project struct {
+	Name string `json:"project_name"`
+}
+
+type ProjectsResponse struct {
+	Projects []Project `json:"projects"`
+}
+
 type Service struct {
 	Name  string `json:"service_name"`
 	Type  string `json:"service_type"`
@@ -39,6 +47,38 @@ func NewClient(token string) *Client {
 	}
 }
 
+func (c *Client) ListProjects() ([]Project, error) {
+	url := fmt.Sprintf("%s/v1/project", c.baseURL)
+
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Authorization", "aivenv1 "+c.token)
+
+	res, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf(
+			"Aiven API returned status: %s",
+			res.Status,
+		)
+	}
+
+	var response ProjectsResponse
+
+	if err := json.NewDecoder(res.Body).Decode(&response); err != nil {
+		return nil, err
+	}
+
+	return response.Projects, nil
+}
+
 func (c *Client) GetServices(project string) ([]Service, error) {
 	url := fmt.Sprintf(
 		"%s/v1/project/%s/service",
@@ -51,7 +91,7 @@ func (c *Client) GetServices(project string) ([]Service, error) {
 		return nil, err
 	}
 
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "aivenv1 "+c.token)
 
 	res, err := c.httpClient.Do(req)
 	if err != nil {

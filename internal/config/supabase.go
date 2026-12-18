@@ -1,13 +1,8 @@
 package config
 
-import (
-	"errors"
-	"os"
-)
-
 type SupabaseConfig struct {
 	Enabled bool
-	Token   string
+	Tokens  []string
 }
 
 func NewSupabaseConfig() (*SupabaseConfig, error) {
@@ -32,13 +27,12 @@ func NewSupabaseConfig() (*SupabaseConfig, error) {
 }
 
 func (s *SupabaseConfig) LoadSupabaseCredentials() error {
-	token := os.Getenv("SUPABASE_TOKEN")
-
-	if token == "" {
-		return errors.New("SUPABASE_TOKEN is required")
+	tokens, err := LoadIndexedTokens("SUPABASE_TOKEN")
+	if err != nil {
+		return err
 	}
 
-	s.Token = token
+	s.Tokens = tokens
 
 	return nil
 }
@@ -47,6 +41,6 @@ func (s *SupabaseConfig) IsEnabled() bool {
 	return s.Enabled
 }
 
-func (s *SupabaseConfig) GetToken() string {
-	return s.Token
+func (s *SupabaseConfig) GetTokens() []string {
+	return s.Tokens
 }

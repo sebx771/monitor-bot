@@ -5,34 +5,39 @@ import (
 	"errors"
 	"fmt"
 
-	config "github.com/sebx771/monitor-bot/internal/config"
+	"github.com/sebx771/monitor-bot/internal/logger"
 	"github.com/sebx771/monitor-bot/internal/status"
 	"github.com/sebx771/monitor-bot/internal/worker"
 )
 
-// NewTask builds the worker task for checking Aiven services across all credentials.
-func NewTask(credentials []config.Credential, store *status.Store) worker.Task {
+// NewTask builds the worker task for checking Aiven services across all configured tokens.
+func NewTask(tokens []string, store *status.Store) worker.Task {
 	return func(ctx context.Context) error {
+		log := logger.NewLogger("AIVEN")
 		var allServices []status.MonitoredService
 		var errs []error
-		successfulProjects := 0
+		successfulChecks := 0
 
-		for _, cred := range credentials {
-			checker := NewChecker(NewClient(cred.Token), cred.Project)
+		for i, token := range tokens {
+			checker := NewChecker(NewClient(token), log)
 
-			services, err := checker.Check()
+			projectServices, err := checker.Check()
 			if err != nil {
-				errs = append(errs, fmt.Errorf("project %s: %w", cred.Project, err))
-				continue
+				errs = append(errs, fmt.Errorf("token #%d: %w", i+1, err))
 			}
-			successfulProjects++
 
-			for _, s := range services {
-				allServices = append(allServices, status.MonitoredService{
-					Target: s.Name,
-					Scope:  cred.Project,
-					State:  s.State,
-				})
+			if err == nil || len(projectServices) > 0 {
+				successfulChecks++
+			}
+
+			for _, ps := range projectServices {
+				for _, s := range ps.Services {
+					allServices = append(allServices, status.MonitoredService{
+						Target: s.Name,
+						Scope:  ps.Project,
+						State:  s.State,
+					})
+				}
 			}
 		}
 
@@ -41,7 +46,7 @@ func NewTask(credentials []config.Credential, store *status.Store) worker.Task {
 		switch {
 		case len(errs) == 0:
 			ws, _ = status.NewWorkerStatus("aiven", "Aiven", status.Operational, allServices, "")
-		case successfulProjects == 0:
+		case successfulChecks == 0:
 			ws, _ = status.NewWorkerStatus("aiven", "Aiven", status.Error, allServices, "All projects failed")
 		default:
 			ws, _ = status.NewWorkerStatus("aiven", "Aiven", status.Degraded, allServices, "Some projects failed to check")
@@ -51,7 +56,7 @@ func NewTask(credentials []config.Credential, store *status.Store) worker.Task {
 			store.Set(ws)
 		}
 
-		if len(errs) > 0 && successfulProjects == 0 {
+		if len(errs) > 0 && successfulChecks == 0 {
 			return errors.Join(errs...)
 		}
 
