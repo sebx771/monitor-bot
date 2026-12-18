@@ -107,7 +107,7 @@ func main() {
 
 	// Aiven monitor — only if enabled
 	if aivenEnabled {
-		aivenTask := aiven.NewTask(cfg.GetAivenConfig().GetCredentials(), store)
+		aivenTask := aiven.NewTask(cfg.GetAivenConfig().GetTokens(), store)
 
 		wAiven, err := worker.New(aivenInterval, aivenCooldown, aivenTask)
 		if err != nil {
@@ -119,7 +119,7 @@ func main() {
 	}
 
 	if supabaseEnabled {
-		supabaseTask := supabase.NewTask(cfg.GetSupaBaseConfig().GetToken(), store)
+		supabaseTask := supabase.NewTask(cfg.GetSupaBaseConfig().GetTokens(), store)
 
 		wSupaBase, err := worker.New(aivenInterval, aivenCooldown, supabaseTask)
 		if err != nil {
