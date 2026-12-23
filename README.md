@@ -29,7 +29,7 @@ Practice bot that automates administration tasks through programmable workers (p
 | **Aiven** | 🟢 Active | Production worker: checks and starts powered-off services |
 | **Supabase** | 🟢 Active | Worker that monitors Supabase projects and restores inactive ones |
 | **HTTP API** | 🟢 Active | REST endpoints for status monitoring and manual triggers |
-| **UI Dashboard** | 🟡 In Dev | Web dashboard consuming the backend API |
+| **UI Dashboard** | 🟢 Active | Web dashboard with worker status, admin login, and manual triggers |
 | **Logger** | 🟢 Active | Centralized structured logging system |
 | **Aternos** | 🔴 Disabled | Removed from `main` due to headless and Cloudflare issues |
 
@@ -134,8 +134,11 @@ Base URL: `http://localhost:8080`
 | Method | Endpoint | Receives | Response | Description |
 |---|---|---|---|---|
 | `GET` | `/api/v1/` | — | `200` `{"status":"ok"}` | API healthcheck |
-| `GET` | `/api/v1/status` | — | `200` `WorkerStatus[]` | Retorna el estado y servicios monitoreados de cada worker activo |
-| `POST` | `/api/v1/workers/:id/trigger` | URL param `:id`<br/>(`aiven`, `supabase`) | `202` `{"message":"trigger sent","worker":":id"}`<br/>`404` `{"error":"worker not found or not active"}`<br/>`409` `{"error":"worker is busy or a trigger is already pending"}` | Ejecuta inmediatamente el ciclo del worker sin esperar el intervalo |
+| `GET` | `/api/v1/status` | — | `200` `WorkerStatus[]` | Returns the current status of enabled workers and `paused` entries for disabled workers |
+| `POST` | `/api/v1/auth/login` | JSON `username`, `password` | `200` sets an HttpOnly session cookie; `401` on invalid credentials | Starts an admin session |
+| `GET` | `/api/v1/auth/me` | — | `200` `{"authenticated":boolean,...}` | Checks the current admin session |
+| `POST` | `/api/v1/auth/logout` | Admin session cookie | `200` | Ends the current admin session |
+| `POST` | `/api/v1/workers/:id/trigger` | Admin session cookie; URL param `:id` (`aiven`, `supabase`) | `202` queued; `401` unauthenticated; `404` worker unavailable; `409` busy or trigger pending | Executes a worker cycle immediately |
 > [!TIP]
 > For a comprehensive guide with examples in cURL, TypeScript, React and Python, see the [API Consumption Guide (API.md)](API.md).
 
@@ -145,7 +148,7 @@ Base URL: `http://localhost:8080`
 
 | Requirement | Version | Notes |
 |---|---|---|
-| Go | 1.24+ | Required |
+| Go | 1.26+ | Required; see `go.mod` |
 | Docker | — | Optional, for deploy |
 | Node.js + Chromium | — | Only if the Aternos module is reactivated (`npx playwright install chromium`) |
 
@@ -154,6 +157,8 @@ Base URL: `http://localhost:8080`
 ## ⚙️ Configuration
 
 Copy `.env.example` to `.env` and fill in the values.
+
+The admin dashboard login requires `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH` (a bcrypt hash of the admin password). The session cookie is HttpOnly and valid for eight hours. Worker status and the API healthcheck are public; logging in is required only for manual worker triggers.
 
 ### Worker activation
 
@@ -169,23 +174,22 @@ Each worker can be independently enabled through a boolean environment variable.
 
 | Variable | Required | Description |
 |---|:-:|---|
-| `AIVEN_TOKEN_1` | ✅ | API token of Aiven project 1 |
-| `AIVEN_PROJECT_1` | ✅ | Name of Aiven project 1 |
-| `AIVEN_TOKEN_2`, `AIVEN_PROJECT_2` | ❌ | Additional projects (one index per pair) |
-| `AIVEN_TOKEN`, `AIVEN_PROJECT` | ❌ | Legacy variables for a single project |
+| `AIVEN_TOKEN_1` | ✅ | API token; Aiven projects accessible to the token are discovered automatically |
+| `AIVEN_TOKEN_2`, etc. | ❌ | Additional Aiven API tokens |
+| `AIVEN_TOKEN` | ❌ | Legacy single-token variable used when no indexed tokens are set |
 
 ```env
 AIVEN_TOKEN_1= token_api_aiven_1
-AIVEN_PROJECT_1= nombre_proyecto_aiven_1
 AIVEN_TOKEN_2= token_api_aiven_2
-AIVEN_PROJECT_2= nombre_proyecto_aiven_2
 ```
 
 ### Active variables (Supabase)
 
 | Variable | Required | Description |
 |---|:-:|---|
-| `SUPABASE_TOKEN` | ✅ | API token of Supabase |
+| `SUPABASE_TOKEN_1` | ✅ | Supabase API token |
+| `SUPABASE_TOKEN_2`, etc. | ❌ | Additional Supabase API tokens |
+| `SUPABASE_TOKEN` | ❌ | Legacy single-token variable used when no indexed tokens are set |
 
 ### Paused variables (Aternos module)
 
