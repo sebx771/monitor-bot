@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-28
+
+### Added
+
+- **Aiven project auto-discovery** (`internal/integrations/aiven/client.go`, `internal/integrations/aiven/checker.go`): added `Client.ListProjects` (`GET /v1/project`) and updated `AivenChecker.Check` to discover all projects per token automatically, returning `[]ProjectServices` without requiring `AIVEN_PROJECT_*` configuration.
+- **Supabase multi-token support** (`internal/config/supabase.go`, `internal/integrations/supabase/task.go`): added support for `SUPABASE_TOKEN_1`, `SUPABASE_TOKEN_2`, ... (with fallback to `SUPABASE_TOKEN`) and updated `supabase.NewTask` to aggregate projects across tokens, reporting `Degraded` on partial token failures and `Error` only when all tokens fail.
+- **Shared indexed token loader** (`internal/config/helpers.go`, `internal/config/helpers_test.go`): added `LoadIndexedTokens` (with unit tests) to load `<prefix>_1`, `<prefix>_2`, ... environment variables with fallback to `<prefix>`.
+- **Dashboard UI overhaul** (`ui/`): added dual-density card/table view (`WorkerTable`), floating toast portal (`ToastPortal`), interactive metric filter chips (`MetricFilterChip`), adaptive auto-refresh polling (`useAutoRefresh`, `RefreshControl`), guarded two-step worker triggers (`useWorkerTrigger`), and `safeStorage` fallback (see `ui/CHANGELOG.md` for details).
+
+### Changed
+
+- **Simplified Aiven configuration** (`internal/config/aiven.go`, `internal/integrations/aiven/task.go`, `cmd/main.go`): replaced `Credential` (`Token` + `Project`) pairs with `LoadIndexedTokens("AIVEN_TOKEN")` (`GetTokens()`), updating `aiven.NewTask` and `cmd/main.go`.
+- **Modular UI hook decomposition** (`ui/src/hooks`): split dashboard state into single-responsibility hooks (`useDashboard`, `useDashboardFilters`, `useAutoRefresh`, `useToasts`) and updated the dashboard title (`ui/index.html`).
+- **Documentation and environment examples** (`.env.example`, `API.md`, `README.md`, `AGENTS.md`): updated multi-token configuration examples, API authentication/setup guidance, and frontend architecture guidelines.
+
+### Fixed
+
+- **Aiven `GetServices` authorization header** (`internal/integrations/aiven/client.go`): corrected the `Authorization` header scheme from `Bearer` to `aivenv1`.
+
 ## [1.7.0] - 2026-11-03
 
 ### Added
