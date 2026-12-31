@@ -1,0 +1,63 @@
+# Monitor Bot
+
+> Cloud service monitoring and control bot written in Go with a React + TypeScript + Vite admin dashboard.
+
+Monitor Bot automates cloud resource administration via periodic workers (`aiven`, `supabase`) that detect stopped/inactive services and automatically start or restore them. It exposes a REST API (`/api/v1/*`) on port `8080` and includes a web dashboard under `ui/`.
+
+## Key Context for Agents
+
+- **Dual-stack repository:** Go 1.26 backend at the root (`cmd/`, `internal/`) and React 19 + TypeScript + Vite frontend in `ui/`.
+- **Architecture:** Backend follows ports-and-adapters (`internal/integrations/<provider>` isolated from shared `worker`, `status`, `config`, `logger`, and `api`). Frontend follows strict component colocation and hook-based state separation.
+- **Paused module:** `internal/integrations/aternos` is disabled in `main` due to Cloudflare headless blocks. Do not re-enable or wire it into active flows unless explicitly requested.
+- **Frontend rules:** Always follow [AGENTS.md](AGENTS.md) when modifying `ui/` (strict TypeScript with no `any`, files under ~150–200 lines, `.module.css` colocated with components, logic in `use*` hooks).
+- **Local auth & CORS gotcha:** [internal/api/router.go](internal/api/router.go) only allows `https://monitor-bot-delta.vercel.app` in CORS and sets `Secure` cookies when `GIN_MODE=release`. For local UI + API testing over HTTP, set `GIN_MODE=debug` and add `http://localhost:5173` to `AllowOrigins`.
+
+## Common Commands
+
+- **Run backend:** `go run ./cmd`
+- **Test backend:** `go test ./...`
+- **Build backend:** `go build ./cmd`
+- **Run frontend dev server:** `cd ui && npm run dev`
+- **Build frontend (typecheck + bundle):** `cd ui && npm run build`
+- **Lint frontend:** `cd ui && npm run lint`
+- **Docker build & run:** `docker build -t monitor-bot . && docker run --env-file .env monitor-bot`
+
+## Documentation & Rules
+
+- [README.md](README.md): Project overview, worker intervals/cooldowns, architecture, and environment variables.
+- [AGENTS.md](AGENTS.md): Mandatory frontend architecture rules, code quality standards, and 3-phase workflow.
+- [API.md](API.md): REST API specification, `WorkerStatus` schema, cookie auth flow, and consumption examples.
+- [API.es.md](API.es.md): Spanish version of the REST API consumption guide.
+- [CHANGELOG.md](CHANGELOG.md): Version history and release notes.
+- [.env.example](.env.example): Template for worker flags (`*_ENABLED`), provider tokens, and admin credentials.
+
+## Backend (Go)
+
+- [cmd/main.go](cmd/main.go): Entrypoint; loads `.env` config, initializes status store, starts HTTP server on `:8080`, and launches enabled workers.
+- [go.mod](go.mod): Go 1.26 module definition and dependencies (`gin`, `gin-contrib/cors`, `golang.org/x/crypto`, `playwright-go`).
+- [internal/api/router.go](internal/api/router.go): Gin router, CORS configuration, and `/api/v1` public and session-protected routes.
+- [internal/api/handlers/](internal/api/handlers/): HTTP handlers for worker status, manual triggers, and admin auth (`status.go`, `auth.go`).
+- [internal/api/middlewares/](internal/api/middlewares/): Session cookie middleware (`session.go`) and legacy API key middleware (`auth.go`).
+- [internal/auth/](internal/auth/): In-memory admin session service and bcrypt password verification.
+- [internal/config/](internal/config/): Typed configuration loaders for global settings and each integration (`aiven`, `supabase`, `aternos`).
+- [internal/worker/](internal/worker/): Periodic task runner with interval, failure cooldown, overlap protection, and manual trigger channel.
+- [internal/status/](internal/status/): Thread-safe in-memory store for worker and resource statuses.
+- [internal/integrations/aiven/](internal/integrations/aiven/): Aiven API client, checker, and task (starts `POWEROFF` services across indexed tokens).
+- [internal/integrations/supabase/](internal/integrations/supabase/): Supabase API client, checker, and task (restores `INACTIVE` projects across indexed tokens).
+- [internal/logger/](internal/logger/): Centralized `slog` structured logger.
+
+## Frontend (React + TypeScript + Vite)
+
+- [ui/package.json](ui/package.json): Frontend scripts (`dev`, `build`, `lint`, `preview`) and dependencies.
+- [ui/src/App.tsx](ui/src/App.tsx): Root dashboard shell wiring hooks and layout components.
+- [ui/src/core/config.ts](ui/src/core/config.ts): Frontend environment/API configuration.
+- [ui/src/models/](ui/src/models/): TypeScript types for `Worker.ts`, `Dashboard.ts`, and `Auth.ts`.
+- [ui/src/services/](ui/src/services/): Fetch API clients (`workerApi.ts`, `authApi.ts`) and DTO mappers (`workerMapper.ts`).
+- [ui/src/hooks/](ui/src/hooks/): Custom state hooks (`useDashboard.ts`, `useAuth.ts`, `useAutoRefresh.ts`, `useDashboardFilters.ts`, `useToasts.ts`).
+- [ui/src/components/](ui/src/components/): Colocated UI components (`Header`, `Sidebar`, `MetricsOverview`, `WorkerGrid`, `WorkerTable`, `WorkerCard`, `WorkerDetailModal`, `LoginModal`, `Modal`, `Toast`).
+
+## Optional
+
+- [internal/integrations/aternos/](internal/integrations/aternos/): Paused Minecraft/Playwright/Gist integration (disabled due to Cloudflare blocks).
+- [Dockerfile](Dockerfile): Multi-stage container build configuration.
+- [ui/src/mock/Worker.ts](ui/src/mock/Worker.ts): Mock worker data for frontend development.

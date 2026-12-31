@@ -1,0 +1,31 @@
+# Monitor Bot Dashboard
+
+> Public monitoring dashboard for Monitor Bot cloud workers (Aiven and Supabase), built with React, TypeScript, and Vite.
+
+This web application is the frontend UI for Monitor Bot. It provides a real-time overview of automated cloud-service workers that monitor and restore inactive or powered-off resources, along with an admin session flow for manually triggering worker cycles.
+
+## UI Sections
+
+- **Sidebar (`Monitor Bot — Monitor & Control Hub`):** Main navigation panel with the `Workers` view (and total worker count badge) and a `Coming Soon` placeholder; collapses into a drawer on mobile.
+- **Header (`Workers Dashboard`):** Top bar with active worker count, real-time search (`Search name, status, target...`), view density toggle (`grid` cards vs `table`), auto-refresh interval & manual refresh controls (including error-pause recovery), and Admin Login/Logout actions.
+- **Metrics Overview:** Three clickable quick-filter summary chips (`Total Workers`, `Operational`, and `Alert / Paused`) that filter the worker list by health state.
+- **Workers View (Grid & Table):** Main content area rendering filtered workers as interactive cards (`WorkerGrid`) or rows (`WorkerTable`), with loading, error-retry, and clear-filter states.
+- **Worker Detail Modal:** Inspection dialog opened when clicking a worker, showing monitored resources, status details, and an admin-only manual trigger action with confirmation.
+- **Admin Login Modal & Toasts:** Sign-in dialog (`LoginModal`) for cookie-based admin authentication and transient toast notifications (`ToastPortal`) for status and action feedback.
+
+## Capabilities
+
+- **Public Worker Monitoring:** Displays worker states (`aiven`, `supabase`, and paused `aternos`), last check timestamps, error states, and monitored resource details.
+- **Filtering & Auto-Refresh:** Supports search + status-chip filtering and periodic polling against the backend API.
+- **Admin Controls:** Authenticated admins can sign in using an HttpOnly session cookie to manually trigger worker cycles.
+
+## Backend API Endpoints
+
+The dashboard consumes a separate Go REST API configured via `VITE_API_BASE_URL` (defaults to `http://localhost:8080/api/v1` locally):
+
+- `GET /api/v1/` — Public healthcheck (`{"status":"ok"}`)
+- `GET /api/v1/status` — Public array of `WorkerStatus` objects
+- `GET /api/v1/auth/me` — Checks current admin session state
+- `POST /api/v1/auth/login` — Starts an admin session (sets HttpOnly cookie)
+- `POST /api/v1/auth/logout` — Ends the current admin session (requires session cookie)
+- `POST /api/v1/workers/:id/trigger` — Queues an immediate worker cycle (requires session cookie; `:id` is `aiven` or `supabase`)
